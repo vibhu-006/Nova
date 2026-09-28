@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Pipeline artifacts — regenerate with `umbra run`
+data/
+dist/
+
+# Raw imagery cache; these are large and reproducible from the STAC catalogs
+*.tif
+*.tiff
+*.nc
+.stac-cache/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

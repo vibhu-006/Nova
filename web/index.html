@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UMBRA — Urban Microclimate Budgeting &amp; Risk Atlas</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  :root{
+    color-scheme: dark;
+    --surface-0:#0d0d0a;
+    --surface-1:#14140f;
+    --surface-2:#1c1c16;
+    --surface-3:#26261d;
+    --ink-1:#f5f4ee;
+    --ink-2:#b9b7ab;
+    --ink-3:#7e7c72;
+    --hair:rgba(245,244,238,.10);
+    --hair-strong:rgba(245,244,238,.18);
+
+    /* Heat stress — single-hue ordinal ramp, dim (safe) to glowing (extreme).
+       Validated dark-mode ordinal: monotone L, adjacent dL >= .06, hue spread 18deg. */
+    --heat-safe:#8a4614;
+    --heat-caution:#e2893f;
+    --heat-high:#f6b779;
+    --heat-extreme:#fde3c6;
+
+    /* Cooling — single-hue blue ordinal ramp. */
+    --cool-1:#184f95;
+    --cool-2:#3987e5;
+    --cool-3:#86b6ef;
+    --cool-4:#cde2fb;
+
+    --font:system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--surface-0);color:var(--ink-1);font-family:var(--font)}
+  body{display:flex;flex-direction:column;overflow:hidden}
+
+  /* ---------- masthead ---------- */
+  header{
+    display:flex;align-items:baseline;gap:14px;
+    padding:11px 18px;border-bottom:1px solid var(--hair);
+    background:var(--surface-1);flex:0 0 auto;
+  }
+  .wordmark{font-size:15px;font-weight:650;letter-spacing:.14em}
+  .wordmark span{color:var(--heat-caution)}
+  .tagline{font-size:12px;color:var(--ink-3)}
+  .provenance{
+    margin-left:auto;font-size:11px;color:var(--ink-3);
+    display:flex;align-items:center;gap:7px;
+  }
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--heat-caution);flex:0 0 auto}
+
+  main{flex:1;display:flex;min-height:0}
+
+  /* ---------- left rail ---------- */
+  aside{
+    width:370px;flex:0 0 370px;background:var(--surface-1);
+    border-right:1px solid var(--hair);overflow-y:auto;overscroll-behavior:contain;
+  }
+  aside::-webkit-scrollbar{width:9px}
+  aside::-webkit-scrollbar-thumb{background:var(--surface-3);border-radius:5px}
+
+  .block{padding:15px 18px;border-bottom:1px solid var(--hair)}
+  .block h2{
+    margin:0 0 11px;font-size:10.5px;font-weight:650;
+    letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3);
+  }
+
+  select,button{font-family:inherit;color:var(--ink-1)}
+  select{
+    width:100%;padding:8px 10px;background:var(--surface-2);
+    border:1px solid var(--hair-strong);border-radius:7px;font-size:13px;
+  }
+
+  .seg{display:flex;gap:4px;background:var(--surface-2);padding:3px;border-radius:8px;border:1px solid var(--hair)}
+  .seg button{
+    flex:1;padding:7px 4px;font-size:11.5px;font-weight:550;background:none;
+    border:0;border-radius:6px;cursor:pointer;color:var(--ink-2);transition:.13s;
+  }
+  .seg button:hover{color:var(--ink-1);background:var(--surface-3)}
+  .seg button[aria-pressed="true"]{background:var(--surface-3);color:var(--ink-1);box-shadow:inset 0 0 0 1px var(--hair-strong)}
+
+  /* ---------- budget ---------- */
+  .budget-value{font-size:27px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+  .budget-value small{font-size:13px;font-weight:450;color:var(--ink-3);margin-left:5px;letter-spacing:0}
+  input[type=range]{
+    width:100%;margin:13px 0 5px;-webkit-appearance:none;appearance:none;
+    background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--surface-3)}
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--surface-3)}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:var(--cool-3);border:2px solid var(--surface-1);margin-top:-6px;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:16px;height:16px;border-radius:50%;background:var(--cool-3);border:2px solid var(--surface-1);
+  }
+  .range-ends{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+
+  /* ---------- stat tiles ---------- */
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--hair)}
+  .tile{background:var(--surface-1);padding:12px 14px}
+  .tile .v{font-size:20px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
+  .tile .v em{font-style:normal;font-size:12px;font-weight:450;color:var(--ink-3);margin-left:3px}
+  .tile .k{font-size:10.5px;color:var(--ink-3);margin-top:3px;line-height:1.35}
+
+  /* ---------- legend ---------- */
+  .legend-row{display:flex;align-items:center;gap:9px;padding:4px 0;font-size:12px;color:var(--ink-2)}
+  .sw{width:15px;height:15px;border-radius:4px;flex:0 0 auto;box-shadow:0 0 0 1px var(--hair-strong)}
+  .legend-row b{color:var(--ink-1);font-weight:550}
+  .legend-row .n{margin-left:auto;font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+
+  /* ---------- ranked list ---------- */
+  .item{
+    display:flex;gap:11px;padding:10px 18px;border-bottom:1px solid var(--hair);
+    cursor:pointer;transition:background .12s;align-items:flex-start;
+  }
+  .item:hover{background:var(--surface-2)}
+  .item .rank{
+    font-size:10.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;
+    padding-top:2px;min-width:17px;
+  }
+  .item .body{flex:1;min-width:0}
+  .item .t{font-size:12.5px;font-weight:550;margin-bottom:3px}
+  .item .d{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+  .item .delta{
+    font-size:12.5px;font-weight:600;color:var(--cool-3);
+    font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:1px;
+  }
+
+  /* ---------- charts ---------- */
+  figure{margin:0}
+  figcaption{font-size:11px;color:var(--ink-3);margin-top:7px;line-height:1.45}
+  .bar-row{display:flex;align-items:center;gap:9px;padding:3px 0;font-size:11.5px}
+  .bar-row .lab{width:104px;color:var(--ink-2);flex:0 0 auto}
+  .bar-track{flex:1;height:9px;background:var(--surface-2);border-radius:4px;overflow:hidden}
+  .bar-fill{height:100%;background:var(--cool-2);border-radius:4px}
+  .bar-row .n{width:22px;text-align:right;color:var(--ink-2);font-variant-numeric:tabular-nums}
+
+  /* ---------- map ---------- */
+  .map-wrap{flex:1;position:relative;min-width:0}
+  #map{position:absolute;inset:0;background:var(--surface-0)}
+  .maplibregl-popup-content{
+    background:var(--surface-2);color:var(--ink-1);border:1px solid var(--hair-strong);
+    border-radius:9px;padding:11px 13px;font-family:var(--font);font-size:12px;
+    box-shadow:0 8px 28px rgba(0,0,0,.5);
+  }
+  .maplibregl-popup-tip{border-top-color:var(--surface-2)!important;border-bottom-color:var(--surface-2)!important}
+  .maplibregl-popup-close-button{color:var(--ink-3);font-size:16px;padding:2px 6px}
+  .pop-t{font-weight:600;margin-bottom:6px;font-size:12.5px}
+  .pop-r{display:flex;justify-content:space-between;gap:16px;padding:1.5px 0;color:var(--ink-2)}
+  .pop-r b{color:var(--ink-1);font-weight:550;font-variant-numeric:tabular-nums}
+
+  .map-note{
+    position:absolute;left:14px;bottom:14px;z-index:2;
+    background:rgba(20,20,15,.9);border:1px solid var(--hair);border-radius:8px;
+    padding:9px 12px;font-size:11px;color:var(--ink-2);max-width:330px;line-height:1.5;
+    backdrop-filter:blur(7px);
+  }
+  .map-note b{color:var(--ink-1);font-weight:550}
+
+  .loading{
+    position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;
+    background:var(--surface-0);font-size:13px;color:var(--ink-3);gap:11px;
+  }
+  .loading[hidden]{display:none}
+  .spin{
+    width:15px;height:15px;border:2px solid var(--surface-3);border-top-color:var(--heat-caution);
+    border-radius:50%;animation:s .8s linear infinite;
+  }
+  @keyframes s{to{transform:rotate(360deg)}}
+
+  .empty{padding:18px;font-size:12px;color:var(--ink-3);line-height:1.55}
+
+  @media (max-width:900px){
+    main{flex-direction:column}
+    aside{width:100%;flex:0 0 auto;max-height:46vh;border-right:0;border-bottom:1px solid var(--hair)}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wordmark">UMBRA<span>.</span></div>
+  <div class="tagline">Urban Microclimate Budgeting &amp; Risk Atlas</div>
+  <div class="provenance"><span class="dot"></span><span id="provenance">loading…</span></div>
+</header>
+
+<main>
+  <aside>
+    <div class="block">
+      <h2>Study area</h2>
+      <select id="city"></select>
+    </div>
+
+    <div class="block">
+      <h2>Map layer</h2>
+      <div class="seg" role="group" aria-label="Map layer">
+        <button data-layer="heat" aria-pressed="true">Heat stress</button>
+        <button data-layer="risk" aria-pressed="false">Exposure risk</button>
+        <button data-layer="plan" aria-pressed="false">Cooling plan</button>
+      </div>
+    </div>
+
+    <div class="block" id="legend-block">
+      <h2 id="legend-title">Heat stress — WBGT band</h2>
+      <div id="legend"></div>
+    </div>
+
+    <div class="block">
+      <h2>Capital budget</h2>
+      <div class="budget-value"><span id="budget-label">—</span></div>
+      <input type="range" id="budget" min="5" max="400" step="5" value="40" aria-label="Capital budget">
+      <div class="range-ends"><span id="range-lo"></span><span id="range-hi"></span></div>
+    </div>
+
+    <div class="tiles" id="tiles"></div>
+
+    <div class="block">
+      <h2>Marginal return on budget</h2>
+      <figure>
+        <svg id="curve" viewBox="0 0 320 96" width="100%" height="96" role="img"
+             aria-label="Person-degrees of heat relief purchased as budget rises"></svg>
+        <figcaption id="curve-caption">Relief purchased as the budget rises. The curve bends
+        once the high-yield cells are taken — that bend is where the next tranche stops paying.</figcaption>
+      </figure>
+    </div>
+
+    <div class="block">
+      <h2>Portfolio mix</h2>
+      <div id="mix"></div>
+    </div>
+
+    <div class="block" style="border-bottom:0;padding-bottom:9px">
+      <h2 id="list-title">Ranked interventions</h2>
+    </div>
+    <div id="list"></div>
+  </aside>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="loading" id="loading"><span class="spin"></span><span id="loading-msg">Building the atlas…</span></div>
+    <div class="map-note" id="note"></div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+const API = location.origin;
+const CSS = getComputedStyle(document.documentElement);
+const C = n => CSS.getPropertyValue(n).trim();
+
+// Heat bands run dim -> glowing on a dark basemap: the hottest, most dangerous
+// cells are the brightest thing on screen. Single hue, monotone lightness, so
+// the ordering survives colour-vision deficiency and greyscale printing.
+const BANDS = [
+  {key:'safe',    label:'Safe',    color:C('--heat-safe'),    note:'below 28 °C WBGT'},
+  {key:'caution', label:'Caution', color:C('--heat-caution'), note:'28–30 °C · rest cycles advised'},
+  {key:'high',    label:'High',    color:C('--heat-high'),    note:'30–32 °C · heavy work restricted'},
+  {key:'extreme', label:'Extreme', color:C('--heat-extreme'), note:'above 32 °C · work should stop'},
+];
+
+// Slider positions are currency-relative. A municipal cooling programme is
+// budgeted in crore in India and in millions in the Gulf; using one absolute
+// scale for both makes the Dubai slider propose a national-scale programme at
+// its midpoint.
+const BUDGET_UNIT = {INR: 1e7, AED: 1e6, USD: 1e6};
+
+const state = {city:null, summary:null, plan:null, layer:'heat', currency:'INR', crorePerUnit:1e7};
+
+const locale = () => state.currency === 'INR' ? 'en-IN' : 'en-US';
+const fmt = (n,d=0) => Number(n).toLocaleString(locale(),{minimumFractionDigits:d,maximumFractionDigits:d});
+// The unit a budget conversation actually happens in: crore in India,
+// millions in the Gulf. Used in prose, not just in figures.
+const budgetWord = () => state.currency === 'INR' ? 'crore' : 'million';
+const money = n => {
+  if (state.currency === 'INR') {
+    if (n >= 1e7) return '₹' + fmt(n/1e7,2) + ' cr';
+    if (n >= 1e5) return '₹' + fmt(n/1e5,1) + ' L';
+    return '₹' + fmt(n);
+  }
+  const sym = state.currency === 'AED' ? 'AED ' : state.currency + ' ';
+  if (n >= 1e6) return sym + fmt(n/1e6,2) + 'M';
+  if (n >= 1e3) return sym + fmt(n/1e3,0) + 'k';
+  return sym + fmt(n);
+};
+
+/* ---------------------------------------------------------------- map ---- */
+const map = new maplibregl.Map({
+  container:'map',
+  style:{
+    version:8,
+    sources:{basemap:{
+      type:'raster',
+      tiles:['https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png'],
+      tileSize:256,
+      attribution:'&copy; OpenStreetMap contributors &copy; CARTO'
+    }},
+    layers:[{id:'basemap',type:'raster',source:'basemap'}]
+  },
+  center:[76.655,12.30], zoom:11.4, attributionControl:{compact:true}
+});
+map.addControl(new maplibregl.NavigationControl({showCompass:false}), 'top-right');
+map.addControl(new maplibregl.ScaleControl({maxWidth:110, unit:'metric'}), 'bottom-right');
+
+const popup = new maplibregl.Popup({closeButton:true, closeOnClick:true, maxWidth:'290px'});
+
+function heatPaint(){
+  const stops = ['match', ['get','stress_band']];
+  BANDS.forEach(b => stops.push(b.key, b.color));
+  stops.push(C('--heat-safe'));
+  return stops;
+}
+
+function riskPaint(max){
+  // Sequential magnitude on one hue; near-zero recedes toward the surface.
+  return ['interpolate', ['linear'], ['get','risk_score'],
+    0, 'rgba(138,70,20,0.10)',
+    max*0.15, C('--heat-caution'),
+    max*0.45, C('--heat-high'),
+    max,      C('--heat-extreme')];
+}
+
+function addCityLayers(geo, maxRisk){
+  if (map.getSource('hexes')) {
+    map.getSource('hexes').setData(geo);
+  } else {
+    map.addSource('hexes', {type:'geojson', data:geo});
+    map.addLayer({
+      id:'hex-fill', type:'fill', source:'hexes',
+      paint:{'fill-color':heatPaint(), 'fill-opacity':0.66}
+    });
+    map.addLayer({
+      id:'hex-line', type:'line', source:'hexes',
+      paint:{'line-color':'rgba(0,0,0,0.30)', 'line-width':0.4}
+    });
+    map.on('click','hex-fill', e => showHexPopup(e));
+    map.on('mouseenter','hex-fill', () => map.getCanvas().style.cursor='pointer');
+    map.on('mouseleave','hex-fill', () => map.getCanvas().style.cursor='');
+  }
+  state.maxRisk = maxRisk;
+}
+
+function addPlanLayers(geo){
+  if (map.getSource('plan')) { map.getSource('plan').setData(geo); return; }
+  map.addSource('plan', {type:'geojson', data:geo});
+  map.addLayer({
+    id:'plan-fill', type:'fill', source:'plan',
+    paint:{
+      // Cooling magnitude, one hue, light -> dark reversed for the dark surface.
+      'fill-color':['interpolate',['linear'],['*',['get','delta_wbgt_c'],-1],
+        0, C('--cool-1'), 0.6, C('--cool-2'), 1.2, C('--cool-3'), 2.0, C('--cool-4')],
+      'fill-opacity':0.92
+    }
+  });
+  map.addLayer({
+    id:'plan-line', type:'line', source:'plan',
+    paint:{'line-color':C('--cool-4'), 'line-width':1.1, 'line-opacity':0.85}
+  });
+  map.on('click','plan-fill', e => showPlanPopup(e));
+  map.on('mouseenter','plan-fill', () => map.getCanvas().style.cursor='pointer');
+  map.on('mouseleave','plan-fill', () => map.getCanvas().style.cursor='');
+}
+
+function showHexPopup(e){
+  const p = e.features[0].properties;
+  const band = BANDS.find(b => b.key === p.stress_band) || BANDS[0];
+  popup.setLngLat(e.lngLat).setHTML(`
+    <div class="pop-t">${band.label} heat stress</div>
+    <div class="pop-r"><span>Surface temperature</span><b>${(+p.lst_c).toFixed(1)} °C</b></div>
+    <div class="pop-r"><span>WBGT</span><b>${(+p.wbgt_c).toFixed(1)} °C</b></div>
+    <div class="pop-r"><span>Residents</span><b>${fmt(p.population)}</b></div>
+    <div class="pop-r"><span>Outdoor workers</span><b>${fmt(p.outdoor_workers)}</b></div>
+    <div class="pop-r"><span>Vegetation (NDVI)</span><b>${(+p.ndvi).toFixed(2)}</b></div>
+    <div class="pop-r"><span>Built fraction</span><b>${(+p.built_frac*100).toFixed(0)}%</b></div>
+  `).addTo(map);
+}
+
+function showPlanPopup(e){
+  const p = e.features[0].properties;
+  popup.setLngLat(e.lngLat).setHTML(`
+    <div class="pop-t">#${p.rank} · ${p.intervention_label}</div>
+    <div class="pop-r"><span>WBGT before</span><b>${(+p.wbgt_before_c).toFixed(1)} °C</b></div>
+    <div class="pop-r"><span>WBGT after</span><b>${(+p.wbgt_after_c).toFixed(1)} °C</b></div>
+    <div class="pop-r"><span>Surface cooling</span><b>${(+p.delta_lst_c).toFixed(2)} °C</b></div>
+    <div class="pop-r"><span>People protected</span><b>${fmt(p.exposed_pop)}</b></div>
+    <div class="pop-r"><span>Capital cost</span><b>${money(p.cost_local)}</b></div>
+  `).addTo(map);
+}
+
+/* ------------------------------------------------------------ rendering -- */
+function setLayer(which){
+  state.layer = which;
+  document.querySelectorAll('.seg button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.layer === which)));
+
+  const hasHex = map.getLayer('hex-fill');
+  const hasPlan = map.getLayer('plan-fill');
+  if (!hasHex) return;
+
+  if (which === 'heat'){
+    map.setPaintProperty('hex-fill','fill-color', heatPaint());
+    map.setPaintProperty('hex-fill','fill-opacity', 0.66);
+    map.setLayoutProperty('hex-fill','visibility','visible');
+    if (hasPlan){ map.setLayoutProperty('plan-fill','visibility','none');
+                  map.setLayoutProperty('plan-line','visibility','none'); }
+  } else if (which === 'risk'){
+    map.setPaintProperty('hex-fill','fill-color', riskPaint(state.maxRisk));
+    map.setPaintProperty('hex-fill','fill-opacity', 0.78);
+    map.setLayoutProperty('hex-fill','visibility','visible');
+    if (hasPlan){ map.setLayoutProperty('plan-fill','visibility','none');
+                  map.setLayoutProperty('plan-line','visibility','none'); }
+  } else {
+    map.setPaintProperty('hex-fill','fill-color', heatPaint());
+    map.setPaintProperty('hex-fill','fill-opacity', 0.26);
+    map.setLayoutProperty('hex-fill','visibility','visible');
+    if (hasPlan){ map.setLayoutProperty('plan-fill','visibility','visible');
+                  map.setLayoutProperty('plan-line','visibility','visible'); }
+  }
+  renderLegend();
+  renderNote();
+}
+
+function renderLegend(){
+  const el = document.getElementById('legend');
+  const title = document.getElementById('legend-title');
+
+  if (state.layer === 'plan'){
+    title.textContent = 'Cooling delivered — WBGT';
+    const steps = [
+      {c:C('--cool-1'), l:'Under 0.6 °C'},
+      {c:C('--cool-2'), l:'0.6 – 1.2 °C'},
+      {c:C('--cool-3'), l:'1.2 – 2.0 °C'},
+      {c:C('--cool-4'), l:'Over 2.0 °C'},
+    ];
+    el.innerHTML = steps.map(s =>
+      `<div class="legend-row"><span class="sw" style="background:${s.c}"></span><b>${s.l}</b></div>`
+    ).join('') + `<div class="legend-row" style="color:var(--ink-3);padding-top:7px">
+      Untreated cells stay dimmed in their heat-stress colour.</div>`;
+    return;
+  }
+
+  if (state.layer === 'risk'){
+    title.textContent = 'Exposure-weighted risk';
+    el.innerHTML = `
+      <div class="legend-row"><span class="sw" style="background:rgba(138,70,20,0.35)"></span><b>Low</b><span class="n">hot but empty</span></div>
+      <div class="legend-row"><span class="sw" style="background:${C('--heat-caution')}"></span><b>Moderate</b></div>
+      <div class="legend-row"><span class="sw" style="background:${C('--heat-high')}"></span><b>High</b></div>
+      <div class="legend-row"><span class="sw" style="background:${C('--heat-extreme')}"></span><b>Severe</b><span class="n">hot and crowded</span></div>
+      <div class="legend-row" style="color:var(--ink-3);padding-top:7px">
+        Heat stress above the caution threshold, multiplied by the people standing in it.</div>`;
+    return;
+  }
+
+  title.textContent = 'Heat stress — WBGT band';
+  const counts = (state.summary && state.summary.band_counts) || {};
+  el.innerHTML = BANDS.map(b => `
+    <div class="legend-row">
+      <span class="sw" style="background:${b.color}"></span>
+      <b>${b.label}</b>
+      <span style="color:var(--ink-3);font-size:11px">${b.note}</span>
+      <span class="n">${counts[b.key] ? fmt(counts[b.key]) : '—'}</span>
+    </div>`).join('');
+}
+
+function renderNote(){
+  const n = document.getElementById('note');
+  const s = state.summary;
+  if (!s) { n.innerHTML = ''; return; }
+  if (state.layer === 'heat'){
+    n.innerHTML = `<b>${fmt(s.lst_range_c,1)} °C</b> separates the hottest and coolest
+      block of this city on the same afternoon. That gap is built, not given —
+      which means it can be unbuilt.`;
+  } else if (state.layer === 'risk'){
+    n.innerHTML = `Temperature alone sends money to empty rooftops.
+      Weighting by residents and outdoor workers moves
+      <b>${fmt(s.outdoor_workers)}</b> outdoor workers to the centre of the map.`;
+  } else {
+    const p = state.plan;
+    n.innerHTML = p
+      ? `<b>${p.cells_treated} cells</b> selected for ${money(p.spent_local)} —
+         the highest relief per unit of budget anywhere in the city.
+         Every other cell was considered and rejected on that ratio.`
+      : 'Drag the budget to build a plan.';
+  }
+}
+
+function renderTiles(){
+  const s = state.summary, p = state.plan;
+  const el = document.getElementById('tiles');
+  if (!s) return;
+  const tiles = p ? [
+    {v:fmt(p.people_with_meaningful_relief), k:'people gaining ≥0.5 °C WBGT relief'},
+    {v:fmt(Math.abs(p.max_delta_wbgt_c),2), u:'°C', k:'best single cell, WBGT'},
+    {v:fmt(p.total_person_degrees), k:'person-degrees of relief purchased'},
+    {v:money(p.spent_local/Math.max(1,p.cells_treated)), k:'average project size'},
+  ] : [
+    {v:fmt(s.cells), k:'hexagons analysed'},
+    {v:fmt(s.mean_lst_c,1), u:'°C', k:'mean surface temperature'},
+    {v:fmt(s.population), k:'residents in the study area'},
+    {v:fmt(s.model.mae_c,2), u:'°C', k:'model MAE, held-out blocks'},
+  ];
+  el.innerHTML = tiles.map(t =>
+    `<div class="tile"><div class="v">${t.v}${t.u?`<em>${t.u}</em>`:''}</div><div class="k">${t.k}</div></div>`
+  ).join('');
+}
+
+function renderList(){
+  const el = document.getElementById('list');
+  const p = state.plan;
+  document.getElementById('list-title').textContent =
+    p ? `Ranked interventions (${p.cells_treated})` : 'Ranked interventions';
+  if (!p || !p.items.length){
+    el.innerHTML = `<div class="empty">No project clears the minimum deployable size at
+      this budget. Raise the budget to see the plan.</div>`;
+    return;
+  }
+  el.innerHTML = p.items.map((it,i) => `
+    <div class="item" data-lat="${it.lat}" data-lon="${it.lon}">
+      <div class="rank">${i+1}</div>
+      <div class="body">
+        <div class="t">${it.intervention_label}</div>
+        <div class="d">${money(it.cost_local)} · ${fmt(it.exposed_pop)} people ·
+          ${it.wbgt_before_c.toFixed(1)} → ${it.wbgt_after_c.toFixed(1)} °C</div>
+      </div>
+      <div class="delta">−${Math.abs(it.delta_wbgt_c).toFixed(2)} °C</div>
+    </div>`).join('');
+
+  el.querySelectorAll('.item').forEach(row => row.onclick = () => {
+    map.flyTo({center:[+row.dataset.lon, +row.dataset.lat], zoom:14.6, duration:900});
+  });
+}
+
+function renderMix(){
+  const el = document.getElementById('mix');
+  const p = state.plan;
+  if (!p || !p.items.length){ el.innerHTML = `<div class="empty" style="padding:0">—</div>`; return; }
+  const counts = {};
+  p.items.forEach(i => counts[i.intervention_label] = (counts[i.intervention_label]||0)+1);
+  const max = Math.max(...Object.values(counts));
+  el.innerHTML = Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([label,n]) => `
+    <div class="bar-row">
+      <span class="lab">${label}</span>
+      <span class="bar-track"><span class="bar-fill" style="width:${(n/max*100).toFixed(1)}%"></span></span>
+      <span class="n">${n}</span>
+    </div>`).join('');
+}
+
+function renderCurve(curve){
+  const cap = document.getElementById('curve-caption');
+  if (cap) cap.textContent =
+    `Relief purchased as the budget rises. The curve bends once the high-yield `
+    + `cells are taken — that bend is where the next ${budgetWord()} stops paying.`;
+  const svg = document.getElementById('curve');
+  if (!curve || curve.length < 2){ svg.innerHTML=''; return; }
+  const W=320,H=96,PL=6,PR=6,PT=10,PB=18;
+  const xs = curve.map(d=>d.budget_local), ys = curve.map(d=>d.person_degrees);
+  const xmax = Math.max(...xs), ymax = Math.max(...ys) || 1;
+  const X = v => PL + (v/xmax)*(W-PL-PR);
+  const Y = v => H-PB - (v/ymax)*(H-PT-PB);
+  const pts = curve.map(d=>[X(d.budget_local), Y(d.person_degrees)]);
+  const path = pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area = path + ` L ${pts.at(-1)[0].toFixed(1)} ${H-PB} L ${pts[0][0].toFixed(1)} ${H-PB} Z`;
+  const cur = state.plan ? X(state.plan.budget_local) : null;
+
+  svg.innerHTML = `
+    <line x1="${PL}" y1="${H-PB}" x2="${W-PR}" y2="${H-PB}" stroke="${C('--hair-strong')}" stroke-width="1"/>
+    <path d="${area}" fill="${C('--cool-2')}" fill-opacity="0.16"/>
+    <path d="${path}" fill="none" stroke="${C('--cool-3')}" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"/>
+    ${cur!==null && cur<=W-PR ? `
+      <line x1="${cur.toFixed(1)}" y1="${PT-4}" x2="${cur.toFixed(1)}" y2="${H-PB}"
+            stroke="${C('--ink-3')}" stroke-width="1" stroke-dasharray="2 3"/>
+      <circle cx="${cur.toFixed(1)}" cy="${Y(state.plan.total_person_degrees).toFixed(1)}" r="3.5"
+              fill="${C('--cool-4')}" stroke="${C('--surface-1')}" stroke-width="2"/>` : ''}
+    <text x="${PL}" y="${H-5}" fill="${C('--ink-3')}" font-size="9" font-family="${C('--font')}">
+      ${money(xs[0])}</text>
+    <text x="${W-PR}" y="${H-5}" fill="${C('--ink-3')}" font-size="9" text-anchor="end"
+      font-family="${C('--font')}">${money(xmax)}</text>`;
+}
+
+/* ------------------------------------------------------------- data i/o --
+   Two modes. Against the running API the client fetches live; when the page
+   is exported as a standalone bundle (scripts/export_static.py) a global
+   UMBRA_STATIC carries the same payloads, precomputed at a fixed set of
+   budget steps. The rendering code below cannot tell the difference, which
+   is why the public demo and the local app stay in sync.                  */
+const STATIC = window.UMBRA_STATIC || null;
+
+async function api(path, body){
+  if (STATIC) return staticApi(path, body);
+  const opts = body
+    ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}
+    : undefined;
+  return (await fetch(`${API}${path}`, opts)).json();
+}
+
+function nearestBudget(city, b){
+  const steps = STATIC.detail[city].budgets;
+  return steps.reduce((a,c) => Math.abs(c-b) < Math.abs(a-b) ? c : a);
+}
+
+function staticApi(path, body){
+  if (path === '/api/cities') return {default:STATIC.default, cities:STATIC.cities};
+  if (path.startsWith('/api/city/')) {
+    const key = path.split('/').pop();
+    return {summary:STATIC.detail[key].summary, hexes:STATIC.detail[key].hexes};
+  }
+  if (path === '/api/plan') {
+    const key = nearestBudget(body.city, body.budget);
+    return STATIC.detail[body.city].plans[key];
+  }
+  if (path === '/api/curve') return {curve:STATIC.detail[body.city].curve};
+  throw new Error('unknown static route ' + path);
+}
+
+async function loadCities(){
+  const r = await api('/api/cities');
+  const sel = document.getElementById('city');
+  sel.innerHTML = r.cities.map(c =>
+    `<option value="${c.key}" ${c.key===r.default?'selected':''}>${c.name}, ${c.country}</option>`).join('');
+  sel.onchange = () => loadCity(sel.value);
+  return r.default;
+}
+
+async function loadCity(key){
+  const loading = document.getElementById('loading');
+  document.getElementById('loading-msg').textContent = 'Building the atlas…';
+  loading.hidden = false;
+  state.city = key; state.plan = null;
+
+  const r = await api(`/api/city/${key}`);
+  state.summary = r.summary;
+  state.currency = r.summary.city.currency;
+
+  const maxRisk = Math.max(...r.hexes.features.map(f => f.properties.risk_score || 0));
+  addCityLayers(r.hexes, maxRisk);
+
+  const [lat, lon] = r.summary.city.centroid;
+  map.jumpTo({center:[lon, lat], zoom:11.4});
+
+  const m = r.summary.model;
+  document.getElementById('provenance').textContent =
+    `${r.summary.data_source} surface · ${fmt(r.summary.cells)} cells · model MAE ${m.mae_c.toFixed(2)} °C · R² ${m.r2.toFixed(3)}`;
+
+  renderTiles(); renderLegend(); renderNote();
+  paintBudget();
+  loading.hidden = true;
+  await refreshPlan();
+  await refreshCurve();
+}
+
+let planTimer = null;
+function schedulePlan(){ clearTimeout(planTimer); planTimer = setTimeout(refreshPlan, 130); }
+
+function budgetUnit(){ return BUDGET_UNIT[state.currency] || 1e6; }
+function currentBudget(){ return +document.getElementById('budget').value * budgetUnit() / 10; }
+
+async function refreshPlan(){
+  if (!state.city) return;
+  const r = await api('/api/plan', {city:state.city, budget:currentBudget()});
+  state.plan = r.plan;
+  addPlanLayers(r.geojson);
+  setLayer(state.layer);
+  renderTiles(); renderList(); renderMix(); renderNote();
+  // The curve's budget marker reads off the current plan, so it has to be
+  // repainted here rather than only on slider release -- otherwise it trails
+  // the drag by one commit and looks broken in exactly the moment someone is
+  // watching it.
+  renderCurve(state.curve);
+}
+
+async function refreshCurve(){
+  const r = await api('/api/curve', {city:state.city, budget:currentBudget()});
+  state.curve = r.curve;
+  renderCurve(r.curve);
+}
+
+/* ---------------------------------------------------------------- wire --- */
+const slider = document.getElementById('budget');
+function paintBudget(){
+  document.getElementById('budget-label').textContent = money(currentBudget());
+  document.getElementById('range-lo').textContent = money(slider.min * budgetUnit()/10);
+  document.getElementById('range-hi').textContent = money(slider.max * budgetUnit()/10);
+  renderCurve(state.curve);
+}
+slider.addEventListener('input', () => { paintBudget(); schedulePlan(); });
+slider.addEventListener('change', refreshCurve);
+
+document.querySelectorAll('.seg button').forEach(b =>
+  b.onclick = () => setLayer(b.dataset.layer));
+
+map.on('load', async () => {
+  const def = await loadCities();
+  paintBudget();
+  await loadCity(def);
+});
+</script>
+</body>
+</html>

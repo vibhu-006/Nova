@@ -1,0 +1,38 @@
+{
+  "mysuru": {
+    "name": "Mysuru",
+    "country": "India",
+    "bbox": [76.5800, 12.2350, 76.7300, 12.3650],
+    "date_range": "2025-03-01/2025-05-31",
+    "max_cloud_cover": 10,
+    "currency": "INR",
+    "fx_per_usd": 88.0
+  },
+  "bengaluru": {
+    "name": "Bengaluru",
+    "country": "India",
+    "bbox": [77.5200, 12.8900, 77.7200, 13.0700],
+    "date_range": "2025-03-01/2025-05-31",
+    "max_cloud_cover": 10,
+    "currency": "INR",
+    "fx_per_usd": 88.0
+  },
+  "dubai": {
+    "name": "Dubai",
+    "country": "United Arab Emirates",
+    "bbox": [55.1700, 25.1000, 55.3600, 25.2800],
+    "date_range": "2025-05-01/2025-08-31",
+    "max_cloud_cover": 5,
+    "currency": "AED",
+    "fx_per_usd": 3.67
+  },
+  "ahmedabad": {
+    "name": "Ahmedabad",
+    "country": "India",
+    "bbox": [72.4900, 22.9600, 72.6800, 23.1200],
+    "date_range": "2025-03-15/2025-06-15",
+    "max_cloud_cover": 10,
+    "currency": "INR",
+    "fx_per_usd": 88.0
+  }
+}
